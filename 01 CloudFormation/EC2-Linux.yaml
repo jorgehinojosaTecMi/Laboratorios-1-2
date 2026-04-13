@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: EC2 Linux funcional en AWS Academy
+
+Parameters:
+  KeyName: 
+    Description: Nombre de la llave EC2
+    Type: AWS::EC2::KeyPair::KeyName
+
+Resources:
+  MiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir SSH
+      VpcId: !Ref AWS::NoValue  # usa default VPC si existe
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+
+  MiInstanciaEC2:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      KeyName: !Ref KeyName
+      
+      # AMI dinámica (CORRECTO)
+      ImageId: !Sub "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/amzn2-ami-hvm-x86_64-gp2}}"
+      
+      SecurityGroupIds:
+        - !Ref MiSecurityGroup
+
+Outputs:
+  InstanceId:
+    Value: !Ref MiInstanciaEC2
+
+  PublicIP:
+    Value: !GetAtt MiInstanciaEC2.PublicIp

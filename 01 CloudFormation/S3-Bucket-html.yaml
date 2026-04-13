@@ -1,0 +1,15 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Bucket S3 para sitio web (sin acceso público)
+
+Resources:
+  MiBucketWeb:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub mi-web-${AWS::AccountId}
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: error.html
+
+Outputs:
+  BucketName:
+    Value: !Ref MiBucketWeb

@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: VPC + EC2 con Docker + Bucket S3
+
+Resources:
+
+# ---------------------------
+# VPC
+# ---------------------------
+  MiVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+
+# ---------------------------
+# Internet Gateway
+# ---------------------------
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  AttachGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref MiVPC
+      InternetGatewayId: !Ref InternetGateway
+
+# ---------------------------
+# Subnet pública
+# ---------------------------
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref MiVPC
+      CidrBlock: 10.0.1.0/24
+      MapPublicIpOnLaunch: true
+
+# ---------------------------
+# Routing
+# ---------------------------
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref MiVPC
+
+  Route:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref RouteTable
+
+# ---------------------------
+# Security Group
+# ---------------------------
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permitir HTTP y SSH
+      VpcId: !Ref MiVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+# ---------------------------
+# EC2 con Docker + nginx
+# ---------------------------
+  EC2Web:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t2.micro
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds:
+        - !Ref WebSecurityGroup
+      ImageId: !Sub "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/amzn2-ami-hvm-x86_64-gp2}}"
+
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          
+          yum update -y
+          yum install -y docker
+          systemctl start docker
+          systemctl enable docker
+          
+          mkdir -p /home/ec2-user/web
+          
+          cat <<EOF > /home/ec2-user/web/index.html
+          <h1>Hola desde EC2 + Docker 🚀</h1>
+          EOF
+          
+          docker run -d -p 80:80 \
+            -v /home/ec2-user/web:/usr/share/nginx/html \
+            nginx
+
+# ---------------------------
+# Bucket S3
+# ---------------------------
+  MiBucketWeb:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub mi-web-${AWS::AccountId}
+
+# ---------------------------
+# Outputs
+# ---------------------------
+Outputs:
+  PublicIP:
+    Description: IP pública de EC2
+    Value: !GetAtt EC2Web.PublicIp
+
+  BucketName:
+    Description: Nombre del bucket S3
+    Value: !Ref MiBucketWeb

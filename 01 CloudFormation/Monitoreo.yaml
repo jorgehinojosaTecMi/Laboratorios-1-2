@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Monitoreo de EC2 y S3 con CloudWatch
+
+Parameters:
+  InstanceId:
+    Description: ID de la instancia EC2
+    Type: String
+
+  BucketName:
+    Description: Nombre del bucket S3
+    Type: String
+
+Resources:
+
+# ---------------------------
+# SNS Topic (notificaciones)
+# ---------------------------
+  SNSTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: Alertas-CloudWatch
+
+# ---------------------------
+# Alarma EC2 CPU
+# ---------------------------
+  CPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: CPU alta en EC2
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref InstanceId
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 70
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref SNSTopic
+
+# ---------------------------
+# Dashboard CloudWatch
+# ---------------------------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: Monitoreo-DevOps
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/EC2", "CPUUtilization", "InstanceId", "${InstanceId}" ]
+                ],
+                "period": 300,
+                "stat": "Average",
+                "title": "CPU EC2"
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/S3", "NumberOfObjects", "BucketName", "${BucketName}", "StorageType", "AllStorageTypes" ]
+                ],
+                "period": 86400,
+                "stat": "Average",
+                "title": "Objetos en S3"
+              }
+            }
+          ]
+        }
+
+Outputs:
+  DashboardName:
+    Value: Monitoreo-DevOps
